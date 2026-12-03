@@ -1,0 +1,133 @@
+# nkcmd: a command set for Windows in one batch file
+
+`nkcmd.cmd` is a single batch file, in the spirit of nircmd but with no `.exe`. Commands come as packages, and the packages live **inside the file itself**: `nkcmd pm add` appends them, `nkcmd pm del` removes them. Copy one file to a machine and every command you added comes with it.
+
+Packages are written in batch, JScript, PowerShell or VBScript and use only what Windows already has. nkcmd picks the best build for the system it runs on.
+
+| | |
+|---|---|
+| version | 0.1.0 |
+| package ABI | 1 |
+| runs on | Windows 7 SP1 and newer (tested on Windows 11) |
+| needs | `cmd.exe`, `findstr`, `certutil`; JScript, PowerShell or VBScript for the packages |
+
+Status: the package manager works with local package files. Search, download and self-update are planned for the next version.
+
+## Use
+
+```
+nkcmd <command> [args...]           run an installed command
+nkcmd <command> --help              help for one command
+nkcmd --help                        help for nkcmd and for every installed command
+nkcmd --version
+
+nkcmd pm ls                         installed builds: <name@version+host> ACTIVE|IDLE|NOHOST
+nkcmd pm add <file.nkpkg>           add a package to nkcmd itself
+nkcmd pm del <name|owner/name>      remove a package and its cache
+nkcmd pm pack <file> <name> <version> <js|ps|vbs> >out.nkpkg
+```
+
+Example with the [cdrom](https://github.com/slnknrr-dev/cdromapi-lib-in-batchfile-for-pm_nkcmd) package:
+
+```
+> nkcmd pm add cdrom.nkpkg
+cdrom@0.1.0+js OK ADD
+
+> nkcmd cdrom c: e: state
+C:\ NOTCDROM
+E:\ LOADED
+```
+
+### From another batch file
+
+Always use `call`, or control does not come back to your script:
+
+```bat
+call nkcmd cdrom d:
+if errorlevel 1 echo D: is a CD/DVD drive
+```
+
+`for /f` reads the output but loses the errorlevel. Take the errorlevel from a direct `call`.
+
+### Output and errorlevel
+
+- One record per line, the key first (`D:\ LOADED`), English upper-case words, nothing else on stdout. Messages go to stderr.
+- Each command says in its help what its errorlevel means: a count of lines, a bit mask of states, a value, or a number of failures.
+- **Below zero is an error of nkcmd itself:**
+
+| errorlevel | meaning |
+|---|---|
+| -1 | bad call |
+| -3 | the command is not installed |
+| -4 | no build for the script hosts of this system |
+| -5 | not supported (by this build or this Windows) |
+| -6 | another `pm` command is running |
+| -7 | broken package (checksum mismatch or cannot unpack) |
+
+## How it works
+
+```
+nkcmd.cmd
+  code ... ends with exit /b          never falls through into the data
+  :nkcmd-idx:cdrom@0.1.0+js=<sha256>:<bytes>
+  :nkcmd:cdrom@0.1.0+js=<sha256>:<base64, up to 60x64 characters>
+  :nkcmd:...
+```
+
+- **Package lines are batch labels**: cmd never runs them. `pm add` appends only lines that start with `:nkcmd-idx:` or `:nkcmd:`, so adding a package cannot add code to nkcmd itself.
+- **Appending is safe while the file runs**: cmd reads a batch file by offset, and the data sits after the last line of code. `pm del` writes a new file and swaps it in after the running batch context has been left.
+- **Names:** `name` for packages of this project, `owner/name` for others. A name cannot be added twice by different owners.
+- **First run of a command** unpacks its build into `%LOCALAPPDATA%\nkcmd.cli\<name>@<version>+<host>\<sha256>.bat` and checks the SHA-256. Later runs use the cache. Decoding uses JScript, then PowerShell, then `certutil`.
+- **Choice of build:** the highest version wins; for equal versions, JScript before PowerShell before VBScript (JScript starts fastest; VBScript is being removed from Windows). Only builds written in the file itself are used, never other folders of the cache.
+- **The map** of name to build is cached per size and time of `nkcmd.cmd`, so a normal run does not search the file.
+
+## Writing a package
+
+A package is one batch file. nkcmd calls it as `call <file> <command> [args...]` (or `<.name.method> [args...]`) with:
+
+| variable | value |
+|---|---|
+| `NKCMD_VER` | the package ABI of nkcmd (now 1) |
+| `NKCMD_SELF` | the full path of `nkcmd.cmd` |
+
+The package:
+
+1. exits with -1 and a short help on stderr when `NKCMD_VER` is not set (run without nkcmd);
+2. checks the ABI without external programs and exits with -5 when it does not fit:
+   ```bat
+   @set /a ".name.bad=((NKCMD_VER-1)|(1-NKCMD_VER))>>31"
+   ```
+3. keeps its variables under `.name.*`: nkcmd clears them after the call;
+4. follows the output rules above and documents its errorlevel in `--help`.
+
+A JScript build is a batch/JScript hybrid. nkcmd also writes `<sha256>.js` next to it, because cscript starts a `.js` file about 70 ms faster than a `.bat` file:
+
+```bat
+@if (@X)==(@Y) @end /* name: what it does
+...checks...
+@if exist "%~dpn0.js" (@"%WinDir%\System32\cscript.exe" //nologo //E:JScript "%~dpn0.js" %*) else (@"%WinDir%\System32\cscript.exe" //nologo //E:JScript "%~f0" %*)
+@goto :eof
+*/
+// JScript from here
+```
+
+Build the package file and add it:
+
+```bat
+nkcmd pm pack src\name.js.bat name 0.1.0 js >dist\name.nkpkg
+nkcmd pm add dist\name.nkpkg
+```
+
+Package repositories carry the GitHub topic `nkcmd-package`. Keep batch files with CRLF line ends (`.gitattributes`: `*.cmd -text`, `*.bat -text`): with LF, cmd cannot find labels.
+
+## Tests
+
+```bat
+tests\test-core.cmd       :: errorlevel = number of failed checks
+```
+
+The tests run on a copy of `nkcmd.cmd` in `%TEMP%` with their own `LOCALAPPDATA`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
