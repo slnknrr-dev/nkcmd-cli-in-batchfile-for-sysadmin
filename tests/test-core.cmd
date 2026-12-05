@@ -28,7 +28,7 @@
 @call :lines "%T%\o.txt" 0 "no arguments: nothing on stdout"
 @call "%N%" --version >"%T%\o.txt"
 @call :rc 0 "--version: 0"
-@call :first "%T%\o.txt" "nkcmd 0.1.0 abi 1" "--version prints the version"
+@call :first "%T%\o.txt" "nkcmd 0.2.0 abi 1" "--version prints the version"
 @call "%N%" hello >"%T%\o.txt" 2>NUL
 @call :rc -3 "not installed: -3"
 @call "%N%" pm frob >NUL 2>NUL
@@ -92,7 +92,7 @@
 @set "PATH=%T%;%PATH%"
 @pushd "%TEMP%"
 @call nkcmd --version >"%T%\o.txt"
-@call :first "%T%\o.txt" "nkcmd 0.1.0 abi 1" "called through PATH as nkcmd"
+@call :first "%T%\o.txt" "nkcmd 0.2.0 abi 1" "called through PATH as nkcmd"
 @call nkcmd pm del broken >NUL
 @popd
 @if exist "%T%\nkcmd" (@call :fail "no extension-less file is created") else (@call :ok "no extension-less file is created")
@@ -109,7 +109,7 @@
 
 @echo # %CHECKS% checks, %FAILS% failed
 @rmdir /s /q "%T%" 2>NUL
-@endlocal&@"%WinDir%\System32\cmd.exe" /D /C exit /b %FAILS%
+@endlocal&@exit /b %FAILS%
 @goto :eof
 
 :rc

@@ -1,0 +1,19 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: [index.txt]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core
+        shell: cmd
+        run: call tests\test-core.cmd
+      - name: Network (file:// URLs)
+        shell: cmd
+        run: call tests\test-net.cmd

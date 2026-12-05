@@ -4,3 +4,4 @@
 *.nkpkg -text
 *.ps1 -text
 *.js -text
+index.txt -text

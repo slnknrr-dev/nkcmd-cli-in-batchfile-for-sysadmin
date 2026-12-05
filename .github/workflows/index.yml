@@ -1,0 +1,56 @@
+# Rebuilds index.txt from every repository with the topic "nkcmd-package" and its latest release.
+# Runs when a package release sends a repository_dispatch, every 15 minutes as a fallback, and on core changes.
+# The index is committed only when it changed; then nkcmd-full.cmd (core + own packages) is uploaded to the release "full".
+# Note: GitHub turns off scheduled workflows in a public repository after 60 days without activity.
+name: index
+
+on:
+  repository_dispatch:
+    types: [nkcmd-package]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [nkcmd.cmd, tools/build-index.ps1]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: index
+  cancel-in-progress: false
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the index
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./tools/build-index.ps1 -Out index.txt -Core nkcmd.cmd -Full nkcmd-full.cmd
+
+      - name: Commit the index if it changed
+        id: commit
+        run: |
+          if git diff --quiet -- index.txt && git ls-files --error-unmatch index.txt >/dev/null 2>&1; then
+            echo "index unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.txt
+          git commit -m "Update package index"
+          git push
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+
+      - name: Publish nkcmd-full.cmd
+        if: steps.commit.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view full >/dev/null 2>&1 || gh release create full --title "nkcmd with all packages" --notes "nkcmd.cmd with every package of this project added. Rebuilt with the index."
+          gh release upload full nkcmd-full.cmd --clobber

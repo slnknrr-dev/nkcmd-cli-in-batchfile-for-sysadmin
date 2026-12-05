@@ -6,12 +6,14 @@ Packages are written in batch, JScript, PowerShell or VBScript and use only what
 
 | | |
 |---|---|
-| version | 0.1.0 |
+| version | 0.2.0 |
 | package ABI | 1 |
 | runs on | Windows 7 SP1 and newer (tested on Windows 11) |
-| needs | `cmd.exe`, `findstr`, `certutil`; JScript, PowerShell or VBScript for the packages |
+| needs | `cmd.exe`, `findstr`, `certutil`; JScript, PowerShell or VBScript for the packages; `curl`, JScript or PowerShell for downloads |
 
-Status: the package manager works with local package files. Search, download and self-update are planned for the next version.
+## Get it
+
+Download [`nkcmd.cmd`](https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile/main/nkcmd.cmd) (no packages, updates itself) or `nkcmd-full.cmd` from the release [full](https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile/releases/tag/full) (every package of this project already inside). Put it anywhere on `PATH`.
 
 ## Use
 
@@ -21,8 +23,12 @@ nkcmd <command> --help              help for one command
 nkcmd --help                        help for nkcmd and for every installed command
 nkcmd --version
 
+nkcmd pm find [text]                packages in the index: <name@version> NEW|INSTALLED|UPDATE <description>
+nkcmd pm add <name|owner/name>      download a package from the index and add it to nkcmd itself
+nkcmd pm add <file.nkpkg>           add a package from a local file
+nkcmd pm up [name...]               update installed packages from the index
+nkcmd pm self-update                update nkcmd itself; installed packages are kept
 nkcmd pm ls                         installed builds: <name@version+host> ACTIVE|IDLE|NOHOST
-nkcmd pm add <file.nkpkg>           add a package to nkcmd itself
 nkcmd pm del <name|owner/name>      remove a package and its cache
 nkcmd pm pack <file> <name> <version> <js|ps|vbs> >out.nkpkg
 ```
@@ -30,7 +36,7 @@ nkcmd pm pack <file> <name> <version> <js|ps|vbs> >out.nkpkg
 Example with the [cdrom](https://github.com/slnknrr-dev/cdromapi-lib-in-batchfile-for-pm_nkcmd) package:
 
 ```
-> nkcmd pm add cdrom.nkpkg
+> nkcmd pm add cdrom
 cdrom@0.1.0+js OK ADD
 
 > nkcmd cdrom c: e: state
@@ -63,6 +69,16 @@ if errorlevel 1 echo D: is a CD/DVD drive
 | -5 | not supported (by this build or this Windows) |
 | -6 | another `pm` command is running |
 | -7 | broken package (checksum mismatch or cannot unpack) |
+| -8 | no network and no saved copy of the index |
+
+`pm add`, `pm up` and `pm self-update` print one line per package build, `<name@version+host> OK|FAIL ADD|UP [REASON]`, and their errorlevel is the number of failures. `pm find` and `pm ls` return the number of lines.
+
+### Environment
+
+| variable | effect |
+|---|---|
+| `NKCMD_INDEX` | another index URL (a mirror, or `file:///…` for offline use) |
+| `NKCMD_GET` | download methods to try, in order: `curl`, `js` (MSXML2.XMLHTTP), `ps` (PowerShell). Default: `curl js ps` |
 
 ## How it works
 
@@ -118,15 +134,34 @@ nkcmd pm pack src\name.js.bat name 0.1.0 js >dist\name.nkpkg
 nkcmd pm add dist\name.nkpkg
 ```
 
-Package repositories carry the GitHub topic `nkcmd-package`. Keep batch files with CRLF line ends (`.gitattributes`: `*.cmd -text`, `*.bat -text`): with LF, cmd cannot find labels.
+Keep batch files with CRLF line ends (`.gitattributes`: `*.cmd -text`, `*.bat -text`): with LF, cmd cannot find labels.
+
+## Publishing a package
+
+1. A GitHub repository with the topic **`nkcmd-package`**.
+2. A release whose assets include one `*.nkpkg` file. All builds in it have the same version and one id:
+   - packages of this project use the short id (`cdrom`);
+   - everyone else uses `owner/name`, where `owner` is the GitHub owner of the repository. Users install it as `nkcmd pm add owner/name`.
+3. The index picks the latest release up within 15 minutes, or at once if the release sends a `repository_dispatch` (`event_type: nkcmd-package`) to this repository. See `.github/workflows/release.yml` in the cdrom repository for a complete example.
+
+The index (`index.txt` on `main`, rebuilt by `.github/workflows/index.yml`) checks every package before listing it: only package lines, the owner's own namespace, and each build decodes to its SHA-256. A short name belongs to one owner: when nkcmd already has `hello`, `someone/hello` is refused.
+
+```
+# nkcmd package index. Fields: name version sha256 url description
+nkcmd 0.2.0 <sha256 of nkcmd.cmd> https://raw.githubusercontent.com/.../main/nkcmd.cmd
+slnknrr-dev/cdrom 0.1.0 <sha256 of the .nkpkg> https://github.com/.../releases/download/v0.1.0/cdrom.nkpkg CD/DVD drives
+```
+
+Build it locally with `tools\build-index.ps1` (Windows PowerShell 5.1 or PowerShell 7).
 
 ## Tests
 
 ```bat
-tests\test-core.cmd       :: errorlevel = number of failed checks
+tests\test-core.cmd       :: core and the local package manager
+tests\test-net.cmd        :: index, find, add, up, self-update, download methods, the index builder (file:// URLs, no network)
 ```
 
-The tests run on a copy of `nkcmd.cmd` in `%TEMP%` with their own `LOCALAPPDATA`.
+The errorlevel is the number of failed checks. The tests run on a copy of `nkcmd.cmd` in `%TEMP%` with their own `LOCALAPPDATA`. `.github/workflows/test.yml` runs both on Windows.
 
 ## License
 

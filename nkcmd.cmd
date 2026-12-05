@@ -1,15 +1,16 @@
 @rem nkcmd: a command set for Windows in one batch file. Packages live inside this file.
-@rem nkcmd 0.1.0, ABI 1. MIT License. https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile
+@rem nkcmd 0.2.0, ABI 1. MIT License. https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile
 @rem Code style: no setlocal (except where marked), "@" on every line, ".nk.*" variables swept at :nk.exit.
 @rem Layout: code first and it never falls through; package lines (":nkcmd...") only below the code.
 @set "ERRORLEVEL="
-@set ".nk.ver=0.1.0"&@set ".nk.abi=1"&@set ".nk.rc=0"
+@set ".nk.ver=0.2.0"&@set ".nk.abi=1"&@set ".nk.rc=0"&@set ".nk.own=slnknrr-dev"
 @rem Hot path has no label jumps but one: on this platform every "call :label" or "goto" costs ~5 ms.
 @rem %~f0 has no extension when the command was typed as "nkcmd"
 @set ".nk.self=%~f0"
 @if "%~x0" == "" @if exist "%~f0.cmd" (@set ".nk.self=%~f0.cmd") else (@if exist "%~f0.bat" @set ".nk.self=%~f0.bat")
 @set ".nk.cache=%LOCALAPPDATA%\nkcmd.cli"
 @if not defined LOCALAPPDATA @set ".nk.cache=%TEMP%\nkcmd.cli"
+@set ".nk.dd=%.nk.cache%\core-%.nk.ver%"
 @if "%~1" == "" (@goto nk.usage)
 @if "%~1" == "--version" (@echo nkcmd %.nk.ver% abi %.nk.abi%&@goto nk.exit)
 @if "%~1" == "pm" @if not "%~2" == "ls" (@goto nk.pm)
@@ -59,6 +60,9 @@
 @if "%~2" == "add" (@goto nk.pm.add)
 @if "%~2" == "del" (@goto nk.pm.del)
 @if "%~2" == "pack" (@goto nk.pm.pack)
+@if "%~2" == "find" (@goto nk.pm.find)
+@if "%~2" == "up" (@goto nk.pm.up)
+@if "%~2" == "self-update" (@goto nk.pm.selfup)
 @echo nkcmd: unknown pm command "%~2". See: nkcmd --help>&2
 @set ".nk.rc=-1"
 @goto nk.exit
@@ -69,15 +73,77 @@
 @goto nk.exit
 
 :nk.pm.add
-@if "%~3" == "" (@echo usage: nkcmd pm add ^<file.nkpkg^>>&2&@set ".nk.rc=-1"&@goto nk.exit)
-@set ".nk.f=%~f3"
-@if not exist "%~f3" (@echo nkcmd: no such file: %3>&2&@set ".nk.rc=-1"&@goto nk.exit)
+@if "%~3" == "" (@echo usage: nkcmd pm add ^<file.nkpkg^|name^|owner/name^>>&2&@set ".nk.rc=-1"&@goto nk.exit)
 @mkdir "%.nk.cache%\lock" 2>NUL || (@echo nkcmd: another pm command is running ^(%.nk.cache%\lock^)>&2&@set ".nk.rc=-6"&@goto nk.exit)
-@set ".nk.rc=0"&@set ".nk.n=0"
+@set ".nk.rc=0"&@set ".nk.n=0"&@set ".nk.dst=%.nk.self%"&@set ".nk.verb=ADD"&@set ".nk.expect="
+@if exist "%~f3" (@set ".nk.f=%~f3"&@goto nk.pm.add.file)
+@if /i "%~x3" == ".nkpkg" (@echo nkcmd: no such file: %3>&2&@set ".nk.rc=-1"&@goto nk.pm.unlock)
+@rem not a file: a name from the index
+@call :nk.ix.fetch
+@if not defined .nk.ix (@goto nk.pm.unlock)
+@set ".nk.want=%~3"
+@call :nk.ix.get
+@if not defined .nk.i.ver (@echo %~3 FAIL ADD NOT_IN_INDEX&@set ".nk.rc=1"&@goto nk.pm.unlock)
+@call :nk.dl
+@if not defined .nk.f (@echo %.nk.expect%@%.nk.i.ver% FAIL ADD %.nk.why%&@set ".nk.rc=1"&@goto nk.pm.unlock)
+:nk.pm.add.file
 @for /f "tokens=2 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.f%"') do @call :nk.pm.add.one "%%K"
 @if "%.nk.n%" == "0" (@echo nkcmd: not a package: %3>&2&@set ".nk.rc=-1")
+:nk.pm.unlock
 @rmdir "%.nk.cache%\lock" 2>NUL
 @goto nk.exit
+
+:nk.pm.find
+@call :nk.ix.fetch
+@if not defined .nk.ix (@goto nk.exit)
+@call :nk.inst
+@set ".nk.rc=0"
+@if "%~3" == "" (@copy /y "%.nk.ix%" "%.nk.ix%.q" >NUL) else (@"%WinDir%\System32\findstr.exe" /i /l /c:"%~3" "%.nk.ix%" >"%.nk.ix%.q")
+@for /f "usebackq eol=# tokens=1-4*" %%A in ("%.nk.ix%.q") do @if /i not "%%A" == "nkcmd" @call :nk.pm.find.one "%%A" "%%B" "%%E"
+@del /q "%.nk.ix%.q" 2>NUL
+@goto nk.exit
+
+:nk.pm.up
+@mkdir "%.nk.cache%\lock" 2>NUL || (@echo nkcmd: another pm command is running ^(%.nk.cache%\lock^)>&2&@set ".nk.rc=-6"&@goto nk.exit)
+@call :nk.ix.fetch
+@if not defined .nk.ix (@goto nk.pm.unlock)
+@call :nk.inst
+@set ".nk.rc=0"&@set ".nk.ups=0"&@set ".nk.new=%.nk.self%.new"&@set ".nk.verb=UP"
+@copy /y "%.nk.self%" "%.nk.new%" >NUL
+@set ".nk.dst=%.nk.new%"
+@if "%~3" == "" (@for /f "delims==" %%A in ('@set .nk.ivs. 2^>NUL') do @call :nk.pm.up.one "%%A") else (@for %%N in (%3 %4 %5 %6 %7 %8 %9) do @call :nk.pm.up.one ".nk.ivs.%%N")
+@if "%.nk.ups%" == "0" (@del /q "%.nk.new%" 2>NUL&@goto nk.pm.unlock)
+@del /q "%.nk.cache%\map-*.txt" 2>NUL
+@rmdir "%.nk.cache%\lock" 2>NUL
+@rem replace the file after leaving this batch context; the errorlevel is the number of failures
+@(for /f "delims==" %%V in ('@set .nk. 2^>NUL') do @set "%%V=")&@set "ERRORLEVEL="&(goto) 2>NUL&@move /y "%.nk.new%" "%.nk.self%" >NUL&@"%WinDir%\System32\cmd.exe" /D /C exit /b %.nk.rc%
+
+:nk.pm.selfup
+@mkdir "%.nk.cache%\lock" 2>NUL || (@echo nkcmd: another pm command is running ^(%.nk.cache%\lock^)>&2&@set ".nk.rc=-6"&@goto nk.exit)
+@call :nk.ix.fetch
+@if not defined .nk.ix (@goto nk.pm.unlock)
+@set ".nk.i.ver="
+@for /f "usebackq eol=# tokens=1-4" %%A in ("%.nk.ix%") do @if /i "%%A" == "nkcmd" (@set ".nk.i.ver=%%B"&@set ".nk.i.sha=%%C"&@set ".nk.i.url=%%D")
+@if not defined .nk.i.ver (@echo nkcmd FAIL SELF-UPDATE NOT_IN_INDEX&@set ".nk.rc=1"&@goto nk.pm.unlock)
+@call :nk.vnum "%.nk.i.ver%"
+@set ".nk.t.nv=%.nk.vn%"
+@call :nk.vnum "%.nk.ver%"
+@if %.nk.t.nv% LEQ %.nk.vn% (@echo nkcmd@%.nk.ver% OK SELF-UPDATE CURRENT&@goto nk.pm.unlock)
+@set ".nk.i.full=nkcmd"
+@call :nk.dl
+@if not defined .nk.f (@echo nkcmd@%.nk.i.ver% FAIL SELF-UPDATE %.nk.why%&@set ".nk.rc=1"&@goto nk.pm.unlock)
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-help:" "%.nk.f%" >NUL 2>NUL || (@echo nkcmd@%.nk.i.ver% FAIL SELF-UPDATE NOT_NKCMD&@set ".nk.rc=1"&@goto nk.pm.unlock)
+@rem new code from the download, package lines from this file
+@set ".nk.new=%.nk.self%.new"
+@"%WinDir%\System32\findstr.exe" /v /b /l /c:":nkcmd-idx:" "%.nk.f%" >"%.nk.new%.1"
+@"%WinDir%\System32\findstr.exe" /v /b /l /c:":nkcmd:" "%.nk.new%.1" >"%.nk.new%"
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%" >>"%.nk.new%"
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd:" "%.nk.self%" >>"%.nk.new%"
+@del /q "%.nk.new%.1" 2>NUL
+@del /q "%.nk.cache%\map-*.txt" 2>NUL
+@rmdir "%.nk.cache%\lock" 2>NUL
+@echo nkcmd@%.nk.i.ver% OK SELF-UPDATE
+@(for /f "delims==" %%V in ('@set .nk. 2^>NUL') do @set "%%V=")&@set "ERRORLEVEL="&(goto) 2>NUL&@move /y "%.nk.new%" "%.nk.self%" >NUL
 
 :nk.pm.del
 @if "%~3" == "" (@echo usage: nkcmd pm del ^<name^|owner/name^>>&2&@set ".nk.rc=-1"&@goto nk.exit)
@@ -213,14 +279,14 @@
 @del /q "%.nk.tmp%.l" "%.nk.tmp%.b" 2>NUL
 @goto :eof
 
-@rem nk.dec.extract(): void, writes dec.js and dec.ps1 from the ":nkcmd-dec.*:" lines of this file
+@rem nk.dec.extract(): void, writes dec.* and get.* from the ":nkcmd-dec.*:" and ":nkcmd-get.*:" lines of this file
 :nk.dec.extract
 @if not exist "%.nk.dd%\" @mkdir "%.nk.dd%" 2>NUL
 @set ".nk.r=%RANDOM%%RANDOM%"
-@(for /f "tokens=1* delims=:" %%A in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-dec.ps1:" "%.nk.self%"') do @echo(%%B) >"%.nk.dd%\dec.ps1.%.nk.r%"
-@move /y "%.nk.dd%\dec.ps1.%.nk.r%" "%.nk.dd%\dec.ps1" >NUL 2>NUL
-@(for /f "tokens=1* delims=:" %%A in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-dec.js:" "%.nk.self%"') do @echo(%%B) >"%.nk.dd%\dec.js.%.nk.r%"
-@move /y "%.nk.dd%\dec.js.%.nk.r%" "%.nk.dd%\dec.js" >NUL 2>NUL
+@for %%X in (dec.ps1 get.ps1 get.js dec.js) do @(
+  @(for /f "tokens=1* delims=:" %%A in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-%%X:" "%.nk.self%"') do @echo(%%B) >"%.nk.dd%\%%X.%.nk.r%"
+  @move /y "%.nk.dd%\%%X.%.nk.r%" "%.nk.dd%\%%X" >NUL 2>NUL
+)
 @goto :eof
 
 @rem nk.hash(file): S in env:.nk.h, lower-case sha256 hex or "-"
@@ -245,28 +311,30 @@
 @set /a ".nk.rc+=1"
 @goto :eof
 
-@rem nk.pm.add.one(key): void, appends one package build from .nk.f; prints "<key> OK|FAIL ADD [REASON]"
+@rem nk.pm.add.one(key): void, appends one build from .nk.f to .nk.dst; prints "<key> OK|FAIL <.nk.verb> [REASON]"
+@rem .nk.expect, when set, is the only id the file may contain (a package from the index)
 :nk.pm.add.one
 @set /a ".nk.n+=1"
 @set ".nk.t.k=%~1"&@set ".nk.t.id="&@set ".nk.t.ver="&@set ".nk.t.eng="&@set ".nk.t.sha="
 @for /f "tokens=1-4 delims=@+=" %%A in ("%~1") do @(@set ".nk.t.id=%%A"&@set ".nk.t.ver=%%B"&@set ".nk.t.eng=%%C"&@set ".nk.t.sha=%%D")
 @set ".nk.t.show=%.nk.t.id%@%.nk.t.ver%+%.nk.t.eng%"
-@if not defined .nk.t.sha (@echo %~1 FAIL ADD BAD_HEADER&@set /a ".nk.rc+=1"&@goto :eof)
+@if not defined .nk.t.sha (@echo %~1 FAIL %.nk.verb% BAD_HEADER&@set /a ".nk.rc+=1"&@goto :eof)
+@if defined .nk.expect @if /i not "%.nk.t.id%" == "%.nk.expect%" (@echo %.nk.t.show% FAIL %.nk.verb% WRONG_ID&@set /a ".nk.rc+=1"&@goto :eof)
 @set ".nk.t.ok="
 @for %%E in (js ps vbs) do @if "%.nk.t.eng%" == "%%E" @set ".nk.t.ok=1"
-@if not defined .nk.t.ok (@echo %.nk.t.show% FAIL ADD BAD_ENGINE&@set /a ".nk.rc+=1"&@goto :eof)
+@if not defined .nk.t.ok (@echo %.nk.t.show% FAIL %.nk.verb% BAD_ENGINE&@set /a ".nk.rc+=1"&@goto :eof)
 @set ".nk.t.name=%.nk.t.id%"
 @for /f "tokens=2 delims=/" %%N in ("%.nk.t.id%") do @set ".nk.t.name=%%N"
-@for %%R in (pm help nk) do @if /i "%.nk.t.name%" == "%%R" @set ".nk.t.ok="
-@if not defined .nk.t.ok (@echo %.nk.t.show% FAIL ADD RESERVED_NAME&@set /a ".nk.rc+=1"&@goto :eof)
-@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:%.nk.t.k%:" "%.nk.self%" >NUL 2>NUL && (@echo %.nk.t.show% OK ADD PRESENT&@goto :eof)
+@for %%R in (pm help nk nkcmd) do @if /i "%.nk.t.name%" == "%%R" @set ".nk.t.ok="
+@if not defined .nk.t.ok (@echo %.nk.t.show% FAIL %.nk.verb% RESERVED_NAME&@set /a ".nk.rc+=1"&@goto :eof)
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:%.nk.t.k%:" "%.nk.dst%" >NUL 2>NUL && (@echo %.nk.t.show% OK %.nk.verb% PRESENT&@goto :eof)
 @set ".nk.t.cf="
-@for /f "tokens=2 delims=:@" %%I in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%"') do @call :nk.pm.add.cf "%%I"
-@if defined .nk.t.cf (@echo %.nk.t.show% FAIL ADD CONFLICT %.nk.t.cf%&@set /a ".nk.rc+=1"&@goto :eof)
-@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd:%.nk.t.k%:" "%.nk.f%" >NUL 2>NUL || (@echo %.nk.t.show% FAIL ADD NO_DATA&@set /a ".nk.rc+=1"&@goto :eof)
-@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:%.nk.t.k%:" "%.nk.f%" >>"%.nk.self%"
-@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd:%.nk.t.k%:" "%.nk.f%" >>"%.nk.self%"
-@echo %.nk.t.show% OK ADD
+@for /f "tokens=2 delims=:@" %%I in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.dst%"') do @call :nk.pm.add.cf "%%I"
+@if defined .nk.t.cf (@echo %.nk.t.show% FAIL %.nk.verb% CONFLICT %.nk.t.cf%&@set /a ".nk.rc+=1"&@goto :eof)
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd:%.nk.t.k%:" "%.nk.f%" >NUL 2>NUL || (@echo %.nk.t.show% FAIL %.nk.verb% NO_DATA&@set /a ".nk.rc+=1"&@goto :eof)
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:%.nk.t.k%:" "%.nk.f%" >>"%.nk.dst%"
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd:%.nk.t.k%:" "%.nk.f%" >>"%.nk.dst%"
+@echo %.nk.t.show% OK %.nk.verb%
 @goto :eof
 
 @rem nk.pm.add.cf(id): void, sets .nk.t.cf when an installed id has the same name and another owner
@@ -274,6 +342,125 @@
 @set ".nk.t.cn=%~1"
 @for /f "tokens=2 delims=/" %%N in ("%~1") do @set ".nk.t.cn=%%N"
 @if /i "%.nk.t.cn%" == "%.nk.t.name%" @if /i not "%~1" == "%.nk.t.id%" @set ".nk.t.cf=%~1"
+@goto :eof
+
+@rem ==== network: index, download
+
+@rem nk.ix.fetch(): S in env:.nk.ix, the local copy of the index; empty and .nk.rc=-8 when there is none
+:nk.ix.fetch
+@set ".nk.ix=%.nk.cache%\index.txt"
+@set ".nk.g.url=%NKCMD_INDEX%"
+@if not defined .nk.g.url @set ".nk.g.url=https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile/main/index.txt"
+@set ".nk.g.out=%.nk.ix%"
+@call :nk.get
+@if defined .nk.g.ok (@goto :eof)
+@if exist "%.nk.ix%" (@for %%F in ("%.nk.ix%") do @echo nkcmd: cannot download the index; using the copy from %%~tF>&2)
+@if exist "%.nk.ix%" (@goto :eof)
+@echo nkcmd: cannot download the index %.nk.g.url%>&2
+@set ".nk.ix="&@set ".nk.rc=-8"
+@goto :eof
+
+@rem nk.ix.get(): finds .nk.want (name or owner/name) in the index: .nk.i.full .nk.i.ver .nk.i.sha .nk.i.url, .nk.expect = local id
+:nk.ix.get
+@set ".nk.i.ver="&@set ".nk.i.full=%.nk.want%"
+@if "%.nk.want:/=%" == "%.nk.want%" @set ".nk.i.full=%.nk.own%/%.nk.want%"
+@set ".nk.expect=%.nk.i.full%"
+@for /f "tokens=1,2 delims=/" %%O in ("%.nk.i.full%") do @if /i "%%O" == "%.nk.own%" @set ".nk.expect=%%P"
+@for /f "usebackq eol=# tokens=1-4" %%A in ("%.nk.ix%") do @if /i "%%A" == "%.nk.i.full%" (@set ".nk.i.ver=%%B"&@set ".nk.i.sha=%%C"&@set ".nk.i.url=%%D")
+@goto :eof
+
+@rem nk.dl(): S in env:.nk.f, the downloaded and checked file of .nk.i.*; empty and .nk.why = DOWNLOAD|CHECKSUM on failure
+:nk.dl
+@if not exist "%.nk.cache%\dl\" @mkdir "%.nk.cache%\dl" 2>NUL
+@set ".nk.f=%.nk.cache%\dl\%.nk.i.full:/=~%@%.nk.i.ver%.nkpkg"
+@set ".nk.g.url=%.nk.i.url%"&@set ".nk.g.out=%.nk.f%"
+@call :nk.get
+@if not defined .nk.g.ok (@set ".nk.f="&@set ".nk.why=DOWNLOAD"&@goto :eof)
+@call :nk.hash "%.nk.f%"
+@if /i not "%.nk.h%" == "%.nk.i.sha%" (@del /q "%.nk.f%" 2>NUL&@set ".nk.f="&@set ".nk.why=CHECKSUM")
+@goto :eof
+
+@rem nk.get(): downloads .nk.g.url to .nk.g.out; .nk.g.ok=1 on success. Methods: NKCMD_GET or "curl js ps"
+:nk.get
+@set ".nk.g.ok="&@set ".nk.g.tmp=%.nk.g.out%.%RANDOM%%RANDOM%.part"
+@if not exist "%.nk.dd%\get.js" @call :nk.dec.extract
+@set ".nk.g.m=%NKCMD_GET%"
+@if not defined .nk.g.m @set ".nk.g.m=curl js ps"
+@for %%M in (%.nk.g.m%) do @if not exist "%.nk.g.tmp%" @call :nk.get.%%M 2>NUL
+@if not exist "%.nk.g.tmp%" (@goto :eof)
+@move /y "%.nk.g.tmp%" "%.nk.g.out%" >NUL 2>NUL
+@if exist "%.nk.g.tmp%" (@del /q "%.nk.g.tmp%" 2>NUL&@goto :eof)
+@set ".nk.g.ok=1"
+@goto :eof
+:nk.get.curl
+@if exist "%WinDir%\System32\curl.exe" (@"%WinDir%\System32\curl.exe" -fsSL --retry 2 -H "Cache-Control: no-cache" -o "%.nk.g.tmp%" "%.nk.g.url%" >NUL 2>NUL || @del /q "%.nk.g.tmp%" 2>NUL)
+@goto :eof
+:nk.get.js
+@if exist "%WinDir%\System32\cscript.exe" (@"%WinDir%\System32\cscript.exe" //nologo //E:JScript "%.nk.dd%\get.js" "%.nk.g.url%" "%.nk.g.tmp%" >NUL 2>NUL || @del /q "%.nk.g.tmp%" 2>NUL)
+@goto :eof
+:nk.get.ps
+@if exist "%WinDir%\System32\WindowsPowerShell\v1.0\powershell.exe" (@"%WinDir%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%.nk.dd%\get.ps1" "%.nk.g.url%" "%.nk.g.tmp%" >NUL 2>NUL || @del /q "%.nk.g.tmp%" 2>NUL)
+@goto :eof
+
+@rem nk.inst(): sets .nk.iv.<id> (number) and .nk.ivs.<id> (text) to the highest installed version of each id
+:nk.inst
+@for /f "tokens=2 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%"') do @call :nk.inst.one "%%K"
+@goto :eof
+:nk.inst.one
+@for /f "tokens=1,2 delims=@+=" %%A in ("%~1") do @(@set ".nk.t.id=%%A"&@set ".nk.t.ver=%%B")
+@call :nk.vnum "%.nk.t.ver%"
+@set ".nk.t.b="
+@call set ".nk.t.b=%%.nk.iv.%.nk.t.id%%%"
+@if not defined .nk.t.b @set ".nk.t.b=-1"
+@if %.nk.vn% GTR %.nk.t.b% (@set ".nk.iv.%.nk.t.id%=%.nk.vn%"&@set ".nk.ivs.%.nk.t.id%=%.nk.t.ver%")
+@goto :eof
+
+@rem nk.vnum(version): N in env:.nk.vn, (major*1000+minor)*1000+patch
+:nk.vnum
+@set ".nk.vn=0"
+@for /f "tokens=1-3 delims=." %%A in ("%~1") do @set /a ".nk.vn=(%%A*1000+%%B)*1000+%%C" 2>NUL
+@goto :eof
+
+@rem nk.pm.find.one(name, version, description): prints "<id@version> NEW|INSTALLED|UPDATE <description>"
+:nk.pm.find.one
+@set ".nk.t.id=%~1"
+@for /f "tokens=1,2 delims=/" %%O in ("%~1") do @if /i "%%O" == "%.nk.own%" @set ".nk.t.id=%%P"
+@call :nk.vnum "%~2"
+@set ".nk.t.iv="
+@call set ".nk.t.iv=%%.nk.iv.%.nk.t.id%%%"
+@if not defined .nk.t.iv @set ".nk.t.iv=-1"
+@set ".nk.t.st=NEW"
+@if not "%.nk.t.iv%" == "-1" @set ".nk.t.st=INSTALLED"
+@if not "%.nk.t.iv%" == "-1" @if %.nk.vn% GTR %.nk.t.iv% @set ".nk.t.st=UPDATE"
+@echo %.nk.t.id%@%~2 %.nk.t.st% %~3
+@set /a ".nk.rc+=1"
+@goto :eof
+
+@rem nk.pm.up.one(var): var = .nk.ivs.<id>; replaces the builds of <id> in .nk.new by the index version when it is newer
+:nk.pm.up.one
+@set ".nk.t.uid=%~1"
+@set ".nk.t.uid=%.nk.t.uid:~8%"
+@set ".nk.t.cur="
+@call set ".nk.t.cur=%%.nk.ivs.%.nk.t.uid%%%"
+@if not defined .nk.t.cur (@echo %.nk.t.uid% FAIL UP NOT_INSTALLED&@set /a ".nk.rc+=1"&@goto :eof)
+@set ".nk.want=%.nk.t.uid%"
+@call :nk.ix.get
+@if not defined .nk.i.ver (@echo %.nk.t.uid%@%.nk.t.cur% FAIL UP NOT_IN_INDEX&@set /a ".nk.rc+=1"&@goto :eof)
+@call :nk.vnum "%.nk.i.ver%"
+@set ".nk.t.nv=%.nk.vn%"
+@call :nk.vnum "%.nk.t.cur%"
+@if %.nk.t.nv% LEQ %.nk.vn% (@echo %.nk.t.uid%@%.nk.t.cur% OK UP CURRENT&@goto :eof)
+@call :nk.dl
+@if not defined .nk.f (@echo %.nk.t.uid%@%.nk.i.ver% FAIL UP %.nk.why%&@set /a ".nk.rc+=1"&@goto :eof)
+@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:%.nk.expect%@%.nk.i.ver%+" "%.nk.f%" >NUL 2>NUL || (@echo %.nk.t.uid%@%.nk.i.ver% FAIL UP WRONG_ID&@set /a ".nk.rc+=1"&@goto :eof)
+@rem drop the old builds of this id from the new file, then append the new ones
+@"%WinDir%\System32\findstr.exe" /v /b /l /c:":nkcmd-idx:%.nk.t.uid%@" "%.nk.new%" >"%.nk.new%.1"
+@"%WinDir%\System32\findstr.exe" /v /b /l /c:":nkcmd:%.nk.t.uid%@" "%.nk.new%.1" >"%.nk.new%"
+@del /q "%.nk.new%.1" 2>NUL
+@set ".nk.n=0"
+@for /f "tokens=2 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.f%"') do @call :nk.pm.add.one "%%K"
+@for /d %%D in ("%.nk.cache%\%.nk.t.uid:/=~%@*") do @rmdir /s /q "%%D" 2>NUL
+@set /a ".nk.ups+=1"
 @goto :eof
 
 @rem nk.pack.lines(): prints ":nkcmd:<key>:<base64>" lines of up to 60x64 characters
@@ -300,14 +487,19 @@
 :nkcmd-help:  nkcmd --version
 :nkcmd-help:
 :nkcmd-help:package manager:
+:nkcmd-help:  nkcmd pm find [text]               packages in the index: <name@version> NEW|INSTALLED|UPDATE <description>
+:nkcmd-help:  nkcmd pm add <name|owner/name>     download a package from the index and add it to nkcmd itself
+:nkcmd-help:  nkcmd pm add <file.nkpkg>          add a package from a local file
+:nkcmd-help:  nkcmd pm up [name...]              update installed packages from the index
+:nkcmd-help:  nkcmd pm self-update               update nkcmd itself; installed packages are kept
 :nkcmd-help:  nkcmd pm ls                        installed builds: <name@version+host> ACTIVE|IDLE|NOHOST
-:nkcmd-help:  nkcmd pm add <file.nkpkg>          add the package lines of a file to nkcmd itself
 :nkcmd-help:  nkcmd pm del <name|owner/name>     remove a package and its cache
 :nkcmd-help:  nkcmd pm pack <file> <name> <version> <js|ps|vbs>  >out.nkpkg
 :nkcmd-help:
 :nkcmd-help:from another batch file always use "call nkcmd ...".
 :nkcmd-help:output: one record per line, the key first. errorlevel: see each command; below zero is an nkcmd error:
-:nkcmd-help:  -1 bad call   -3 not installed   -4 no script host   -5 unsupported   -6 busy   -7 broken package
+:nkcmd-help:  -1 bad call   -3 not installed   -4 no script host   -5 unsupported   -6 busy   -7 broken package   -8 no network
+:nkcmd-help:environment: NKCMD_INDEX=<url> another index;  NKCMD_GET=curl|js|ps  download methods to try, in order
 :nkcmd-dec.js:var a=WScript.Arguments,p=new ActiveXObject("WScript.Shell").Environment("PROCESS")("NKCMD_PREFIX"),b=[],l;
 :nkcmd-dec.js:var f=new ActiveXObject("Scripting.FileSystemObject").OpenTextFile(a(0),1);
 :nkcmd-dec.js:while(!f.AtEndOfStream){l=f.ReadLine();if(l.substr(0,p.length)==p)b.push(l.substr(p.length));}
@@ -318,3 +510,9 @@
 :nkcmd-dec.ps1:foreach($l in [IO.File]::ReadAllLines($args[0])){if($l.StartsWith($p)){[void]$b.Append($l.Substring($p.Length))}}
 :nkcmd-dec.ps1:if($b.Length -eq 0){exit 2}
 :nkcmd-dec.ps1:[IO.File]::WriteAllBytes($args[1],[Convert]::FromBase64String($b.ToString()))
+:nkcmd-get.js:var a=WScript.Arguments,u=a(0),x;try{x=new ActiveXObject("MSXML2.XMLHTTP");x.open("GET",u,false);
+:nkcmd-get.js:if(/^https?:/i.test(u)){x.setRequestHeader("Cache-Control","no-cache");x.setRequestHeader("Pragma","no-cache");}
+:nkcmd-get.js:x.send();if(x.status!=200&&!(x.status==0&&/^file:/i.test(u)))WScript.Quit(1);
+:nkcmd-get.js:var s=new ActiveXObject("ADODB.Stream");s.Type=1;s.Open();s.Write(x.responseBody);s.SaveToFile(a(1),2);s.Close();}catch(e){WScript.Quit(1);}
+:nkcmd-get.ps1:try{[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor 3072}catch{}
+:nkcmd-get.ps1:try{$w=New-Object Net.WebClient;if($args[0] -match '^https?:'){$w.Headers.Add('Cache-Control','no-cache')};$w.DownloadFile($args[0],$args[1])}catch{exit 1}
