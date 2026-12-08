@@ -6,7 +6,7 @@ Packages are written in batch, JScript, PowerShell or VBScript and use only what
 
 | | |
 |---|---|
-| version | 0.2.0 |
+| version | 0.3.0 |
 | package ABI | 1 |
 | runs on | Windows 7 SP1 and newer (tested on Windows 11) |
 | needs | `cmd.exe`, `findstr`, `certutil`; JScript, PowerShell or VBScript for the packages; `curl`, JScript or PowerShell for downloads |
@@ -28,7 +28,7 @@ nkcmd pm add <name|owner/name>      download a package from the index and add it
 nkcmd pm add <file.nkpkg>           add a package from a local file
 nkcmd pm up [name...]               update installed packages from the index
 nkcmd pm self-update                update nkcmd itself; installed packages are kept
-nkcmd pm ls                         installed builds: <name@version+host> ACTIVE|IDLE|NOHOST
+nkcmd pm ls                         builds: <name@version+host> ACTIVE|FALLBACK|IDLE|NOHOST <features>
 nkcmd pm del <name|owner/name>      remove a package and its cache
 nkcmd pm pack <file> <name> <version> <js|ps|vbs> >out.nkpkg
 ```
@@ -70,6 +70,7 @@ if errorlevel 1 echo D: is a CD/DVD drive
 | -6 | another `pm` command is running |
 | -7 | broken package (checksum mismatch or cannot unpack) |
 | -8 | no network and no saved copy of the index |
+| -9 | no installed build of the package does this command |
 
 `pm add`, `pm up` and `pm self-update` print one line per package build, `<name@version+host> OK|FAIL ADD|UP [REASON]`, and their errorlevel is the number of failures. `pm find` and `pm ls` return the number of lines.
 
@@ -79,6 +80,7 @@ if errorlevel 1 echo D: is a CD/DVD drive
 |---|---|
 | `NKCMD_INDEX` | another index URL (a mirror, or `file:///…` for offline use) |
 | `NKCMD_GET` | download methods to try, in order: `curl`, `js` (MSXML2.XMLHTTP), `ps` (PowerShell). Default: `curl js ps` |
+| `NKCMD_HOST` | `js`, `ps` or `vbs`: run the build for this script host first (for speed, or to test one build) |
 
 ## How it works
 
@@ -94,7 +96,7 @@ nkcmd.cmd
 - **Appending is safe while the file runs**: cmd reads a batch file by offset, and the data sits after the last line of code. `pm del` writes a new file and swaps it in after the running batch context has been left.
 - **Names:** `name` for packages of this project, `owner/name` for others. A name cannot be added twice by different owners.
 - **First run of a command** unpacks its build into `%LOCALAPPDATA%\nkcmd.cli\<name>@<version>+<host>\<sha256>.bat` and checks the SHA-256. Later runs use the cache. Decoding uses JScript, then PowerShell, then `certutil`.
-- **Choice of build:** the highest version wins; for equal versions, JScript before PowerShell before VBScript (JScript starts fastest; VBScript is being removed from Windows). Only builds written in the file itself are used, never other folders of the cache.
+- **Choice of build:** the highest version wins. Within it, the build that declares more features runs first; for equal features, JScript before PowerShell before VBScript (JScript starts fastest; VBScript is being removed from Windows). The other builds of that version form a chain: when a build answers a command with -9 ("not in this build"), nkcmd runs the same call with the next one. `nkcmd pm ls` shows the chain: ACTIVE, then FALLBACK. Only builds written in the file itself are used, never other folders of the cache.
 - **The map** of name to build is cached per size and time of `nkcmd.cmd`, so a normal run does not search the file.
 
 ## Writing a package
@@ -113,8 +115,10 @@ The package:
    ```bat
    @set /a ".name.bad=((NKCMD_VER-1)|(1-NKCMD_VER))>>31"
    ```
-3. keeps its variables under `.name.*`: nkcmd clears them after the call;
-4. follows the output rules above and documents its errorlevel in `--help`.
+3. declares what it can do in a line of its own: `@rem nkcmd-features: list state eject` (`pm pack` copies it into the index line, nkcmd ranks builds by it);
+4. answers a command it does not have with exit code -9 and no output, so nkcmd can pass the call to another build;
+5. keeps its variables under `.name.*`: nkcmd clears them after the call;
+6. follows the output rules above and documents its errorlevel in `--help`.
 
 A JScript build is a batch/JScript hybrid. nkcmd also writes `<sha256>.js` next to it, because cscript starts a `.js` file about 70 ms faster than a `.bat` file:
 

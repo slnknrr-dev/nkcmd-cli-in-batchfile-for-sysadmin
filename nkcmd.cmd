@@ -1,9 +1,9 @@
 @rem nkcmd: a command set for Windows in one batch file. Packages live inside this file.
-@rem nkcmd 0.2.0, ABI 1. MIT License. https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile
+@rem nkcmd 0.3.0, ABI 1. MIT License. https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile
 @rem Code style: no setlocal (except where marked), "@" on every line, ".nk.*" variables swept at :nk.exit.
 @rem Layout: code first and it never falls through; package lines (":nkcmd...") only below the code.
 @set "ERRORLEVEL="
-@set ".nk.ver=0.2.0"&@set ".nk.abi=1"&@set ".nk.rc=0"&@set ".nk.own=slnknrr-dev"
+@set ".nk.ver=0.3.0"&@set ".nk.abi=1"&@set ".nk.rc=0"&@set ".nk.own=slnknrr-dev"
 @rem Hot path has no label jumps but one: on this platform every "call :label" or "goto" costs ~5 ms.
 @rem %~f0 has no extension when the command was typed as "nkcmd"
 @set ".nk.self=%~f0"
@@ -36,8 +36,14 @@
 @call :nk.resolve
 @if not defined .nk.pay (@goto nk.exit)
 @set "NKCMD_VER=%.nk.abi%"&@set "NKCMD_SELF=%.nk.self%"
+@rem a build answers -9 for a command it does not have: the next build of the chain gets the same call
+:nk.run
+@set ".nk.again="
 @call "%.nk.pay%" %*
 @set ".nk.rc=%ERRORLEVEL%"
+@if "%.nk.rc%" == "-9" @if defined .nk.rest @call :nk.next
+@if defined .nk.again (@goto nk.run)
+@if "%.nk.rc%" == "-9" @echo nkcmd: no installed build of "%.nk.name%" does this. See: nkcmd pm ls>&2
 @set "ERRORLEVEL="&@set "NKCMD_VER="&@set "NKCMD_SELF="
 @rem same line as :nk.exit, repeated here to save a jump
 @(for /f "delims==" %%V in ('@set . 2^>NUL') do @for /f "delims=." %%P in ("%%V") do @if "%%P" == "nk" (@set "%%V=") else @if "%%P" == "%.nk.name%" @set "%%V=")&@set "ERRORLEVEL="&@exit /b %.nk.rc%
@@ -69,7 +75,7 @@
 
 :nk.pm.ls
 @set ".nk.rc=0"
-@for /f "tokens=2 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%"') do @call :nk.pm.ls.one "%%K"
+@for /f "tokens=2,4 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%"') do @call :nk.pm.ls.one "%%K" "%%L"
 @goto nk.exit
 
 :nk.pm.add
@@ -169,10 +175,17 @@
 @call :nk.hash "%~f3"
 @set ".nk.t.k=%~4@%~5+%~6=%.nk.h%"
 @for %%F in ("%~f3") do @set ".nk.t.z=%%~zF"
+@rem what this build can do, from the line "@rem nkcmd-features: a b c" of the file
+@set ".nk.t.f="
+@for /f "tokens=1* delims=:" %%A in ('@"%WinDir%\System32\findstr.exe" /b /l /c:"@rem nkcmd-features:" "%~f3"') do @set ".nk.t.f=%%B"
+@if not defined .nk.t.f @set ".nk.t.f=-"
+@set ".nk.t.f=%.nk.t.f: =,%"
+@if "%.nk.t.f:~0,1%" == "," @set ".nk.t.f=%.nk.t.f:~1%"
+@if not defined .nk.t.f @set ".nk.t.f=-"
 @set ".nk.t.e=%TEMP%\nkcmd-pack-%RANDOM%%RANDOM%.b64"
 @"%WinDir%\System32\certutil.exe" -f -encode "%~f3" "%.nk.t.e%" >NUL 2>NUL
 @if not exist "%.nk.t.e%" (@echo nkcmd: cannot encode %3>&2&@set ".nk.rc=-4"&@goto nk.exit)
-@echo :nkcmd-idx:%.nk.t.k%:%.nk.t.z%
+@echo :nkcmd-idx:%.nk.t.k%:%.nk.t.z%:%.nk.t.f%
 @call :nk.pack.lines
 @del /q "%.nk.t.e%" 2>NUL
 @set ".nk.rc=0"
@@ -185,7 +198,8 @@
 
 @rem ==== subroutines: each is called only from lines above it (labels are searched forward first)
 
-@rem nk.map.build(): void, writes the map (lines "variable=value"): best version per name, engines js > ps > vbs
+@rem nk.map.build(): void, writes the map (lines "variable=value"): .nk.map.<name> = the builds of the highest
+@rem version as "key|key|...", the most complete first (more features), then js > ps > vbs; "-" when none can run here
 :nk.map.build
 @if not exist "%.nk.cache%\" @mkdir "%.nk.cache%" 2>NUL
 @if exist "%WinDir%\System32\cscript.exe" (
@@ -193,7 +207,8 @@
   @if exist "%WinDir%\System32\vbscript.dll" @set ".nk.e.vbs=1"
 )
 @if exist "%WinDir%\System32\WindowsPowerShell\v1.0\powershell.exe" @set ".nk.e.ps=1"
-@for /f "tokens=2 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%"') do @call :nk.map.add "%%K"
+@for /f "tokens=2,4 delims=:" %%K in ('@"%WinDir%\System32\findstr.exe" /b /l /c:":nkcmd-idx:" "%.nk.self%"') do @call :nk.map.add "%%K" "%%L"
+@for /f "delims==" %%A in ('@set .nk.v. 2^>NUL') do @call :nk.map.chain "%%A"
 @del /q "%.nk.cache%\map-*.txt" 2>NUL
 @set ".nk.t=%.nk.map%.%RANDOM%.tmp"
 @(
@@ -204,24 +219,54 @@
 @if exist "%.nk.t%" @del /q "%.nk.t%" 2>NUL
 @goto :eof
 
-@rem nk.map.add(key): void, key = [owner/]name@version+engine=sha256
+@rem nk.map.add(key, features): void, key = [owner/]name@version+engine=sha256, features = "a,b,c" or "-"
+@rem keeps .nk.v.<name> = highest version number and .nk.s.<name>.<engine> = "<weight>:<key>" for that version
 :nk.map.add
-@set ".nk.t.k=%~1"&@set ".nk.t.eng="&@set ".nk.t.s=0"
+@set ".nk.t.k=%~1"&@set ".nk.t.eng="&@set ".nk.t.f=%~2"
 @for /f "tokens=1-4 delims=@+=" %%A in ("%~1") do @(@set ".nk.t.id=%%A"&@set ".nk.t.ver=%%B"&@set ".nk.t.eng=%%C")
 @if not defined .nk.t.eng (@goto :eof)
 @set ".nk.t.name=%.nk.t.id%"
 @for /f "tokens=2 delims=/" %%N in ("%.nk.t.id%") do @set ".nk.t.name=%%N"
 @if not defined .nk.map.%.nk.t.name% @set ".nk.map.%.nk.t.name%=-"
 @if not defined .nk.e.%.nk.t.eng% (@goto :eof)
-@set ".nk.t.r=0"
+@call :nk.vnum "%.nk.t.ver%"
+@set ".nk.t.b="
+@call set ".nk.t.b=%%.nk.v.%.nk.t.name%%%"
+@if not defined .nk.t.b @set ".nk.t.b=-1"
+@if %.nk.vn% LSS %.nk.t.b% (@goto :eof)
+@if %.nk.vn% GTR %.nk.t.b% (@set ".nk.v.%.nk.t.name%=%.nk.vn%"&@set ".nk.s.%.nk.t.name%.js="&@set ".nk.s.%.nk.t.name%.ps="&@set ".nk.s.%.nk.t.name%.vbs=")
+@if not defined .nk.t.f @set ".nk.t.f=-"
+@set /a ".nk.t.n=0"
+@if not "%.nk.t.f%" == "-" @for %%X in (%.nk.t.f:,= %) do @set /a ".nk.t.n+=1"
+@set ".nk.t.r=1"
 @if "%.nk.t.eng%" == "js" @set ".nk.t.r=3"
 @if "%.nk.t.eng%" == "ps" @set ".nk.t.r=2"
-@if "%.nk.t.eng%" == "vbs" @set ".nk.t.r=1"
-@for /f "tokens=1-3 delims=." %%A in ("%.nk.t.ver%") do @set /a ".nk.t.s=((%%A*1000+%%B)*1000+%%C)*10+%.nk.t.r%" 2>NUL
-@set ".nk.t.b="
-@call set ".nk.t.b=%%.nk.s.%.nk.t.name%%%"
-@if not defined .nk.t.b @set ".nk.t.b=-1"
-@if %.nk.t.s% GTR %.nk.t.b% (@set ".nk.s.%.nk.t.name%=%.nk.t.s%"&@set ".nk.map.%.nk.t.name%=%.nk.t.k%")
+@set /a ".nk.t.w=%.nk.t.n%*10+%.nk.t.r%"
+@set ".nk.s.%.nk.t.name%.%.nk.t.eng%=%.nk.t.w%:%.nk.t.k%"
+@goto :eof
+
+@rem nk.map.chain(var): void, var = .nk.v.<name>; orders the kept builds by weight into .nk.map.<name>
+:nk.map.chain
+@set ".nk.t.name=%~1"
+@set ".nk.t.name=%.nk.t.name:~6%"
+@set ".nk.t.c="
+@for %%I in (1 2 3) do @call :nk.map.pick
+@if defined .nk.t.c @set ".nk.map.%.nk.t.name%=%.nk.t.c%"
+@goto :eof
+:nk.map.pick
+@set ".nk.t.bw=-1"&@set ".nk.t.be="
+@for %%E in (js ps vbs) do @call :nk.map.cmp %%E
+@if not defined .nk.t.be (@goto :eof)
+@call set ".nk.t.x=%%.nk.s.%.nk.t.name%.%.nk.t.be%%%"
+@for /f "tokens=1* delims=:" %%A in ("%.nk.t.x%") do @set ".nk.t.key=%%B"
+@if defined .nk.t.c (@set ".nk.t.c=%.nk.t.c%|%.nk.t.key%") else (@set ".nk.t.c=%.nk.t.key%")
+@set ".nk.s.%.nk.t.name%.%.nk.t.be%="
+@goto :eof
+:nk.map.cmp
+@set ".nk.t.x="
+@call set ".nk.t.x=%%.nk.s.%.nk.t.name%.%~1%%"
+@if not defined .nk.t.x (@goto :eof)
+@for /f "delims=:" %%W in ("%.nk.t.x%") do @if %%W GTR %.nk.t.bw% (@set ".nk.t.bw=%%W"&@set ".nk.t.be=%~1")
 @goto :eof
 
 @rem nk.help.one(var): void, var = .nk.map.<name>; prints that package's own help
@@ -237,16 +282,44 @@
 @for /f "delims==" %%V in ('@set .%.nk.name%. 2^>NUL') do @set "%%V="
 @goto :eof
 
-@rem nk.resolve(): S in env:.nk.pay, the unpacked file for .nk.name; on failure .nk.pay is empty and .nk.rc < 0
+@rem nk.resolve(): S in env:.nk.pay, the unpacked first build for .nk.name, .nk.rest = the other builds;
+@rem on failure .nk.pay is empty and .nk.rc < 0. NKCMD_HOST=js|ps|vbs moves that host's build to the front.
 :nk.resolve
-@set ".nk.pay="&@set ".nk.k="
+@set ".nk.pay="&@set ".nk.k="&@set ".nk.rest="
 @call set ".nk.k=%%.nk.map.%.nk.name%%%"
 @if not defined .nk.k (@echo nkcmd: "%.nk.name%" is not installed. See: nkcmd pm ls>&2&@set ".nk.rc=-3"&@goto :eof)
 @if "%.nk.k%" == "-" (@echo nkcmd: "%.nk.name%" has no build for the script hosts of this system>&2&@set ".nk.rc=-4"&@goto :eof)
+@if defined NKCMD_HOST @call :nk.host
+@for /f "tokens=1* delims=|" %%A in ("%.nk.k%") do @(@set ".nk.k=%%A"&@set ".nk.rest=%%B")
+@rem falls through into nk.resolve.key: one label jump less on every run
+@rem nk.resolve.key(): .nk.k (one key) -> .nk.pay, unpacking it when needed
+:nk.resolve.key
 @for /f "tokens=1,2 delims==" %%A in ("%.nk.k%") do @(@set ".nk.dir=%%A"&@set ".nk.sha=%%B")
 @set ".nk.dir=%.nk.cache%\%.nk.dir:/=~%"
 @set ".nk.pay=%.nk.dir%\%.nk.sha%.bat"
 @if not exist "%.nk.pay%" @call :nk.unpack
+@goto :eof
+
+@rem nk.next(): the next build of .nk.rest into .nk.pay; .nk.again=1 when there is one
+:nk.next
+@set ".nk.k=%.nk.rest%"&@set ".nk.rest="&@set ".nk.pay="
+@for /f "tokens=1* delims=|" %%A in ("%.nk.k%") do @(@set ".nk.k=%%A"&@set ".nk.rest=%%B")
+@call :nk.resolve.key
+@if defined .nk.pay @set ".nk.again=1"
+@goto :eof
+
+@rem nk.host(): reorders .nk.k so that the build for NKCMD_HOST comes first
+:nk.host
+@set ".nk.t.h="&@set ".nk.t.o="
+@for %%K in ("%.nk.k:|=" "%") do @call :nk.host.one "%%~K"
+@if not defined .nk.t.h (@goto :eof)
+@if defined .nk.t.o (@set ".nk.k=%.nk.t.h%|%.nk.t.o%") else (@set ".nk.k=%.nk.t.h%")
+@goto :eof
+:nk.host.one
+@set ".nk.t.y=%~1"&@set ".nk.t.ye="
+@for /f "tokens=2 delims=+=" %%E in ("%~1") do @set ".nk.t.ye=%%E"
+@if /i "%.nk.t.ye%" == "%NKCMD_HOST%" (@set ".nk.t.h=%.nk.t.y%"&@goto :eof)
+@if defined .nk.t.o (@set ".nk.t.o=%.nk.t.o%|%.nk.t.y%") else (@set ".nk.t.o=%.nk.t.y%")
 @goto :eof
 
 @rem nk.unpack(): void, unpacks .nk.k into .nk.pay through a temporary file, checks sha256, renames
@@ -297,17 +370,21 @@
 @set ".nk.h=%.nk.h: =%"
 @goto :eof
 
-@rem nk.pm.ls.one(key): void, prints "<name@version+engine> <ACTIVE|IDLE|NOHOST>", counts in .nk.rc
+@rem nk.pm.ls.one(key, features): void, prints "<name@version+engine> ACTIVE|FALLBACK|IDLE|NOHOST <features>"
+@rem ACTIVE runs first, FALLBACK gets the commands the active build answers with -9, IDLE is an older version
 :nk.pm.ls.one
-@set ".nk.t.k=%~1"&@set ".nk.t.eng="
+@set ".nk.t.k=%~1"&@set ".nk.t.eng="&@set ".nk.t.f=%~2"
+@if not defined .nk.t.f @set ".nk.t.f=-"
 @for /f "tokens=1-4 delims=@+=" %%A in ("%~1") do @(@set ".nk.t.id=%%A"&@set ".nk.t.ver=%%B"&@set ".nk.t.eng=%%C")
 @set ".nk.t.name=%.nk.t.id%"
 @for /f "tokens=2 delims=/" %%N in ("%.nk.t.id%") do @set ".nk.t.name=%%N"
-@set ".nk.t.st=IDLE"
+@set ".nk.t.st=IDLE"&@set ".nk.t.b="
 @call set ".nk.t.b=%%.nk.map.%.nk.t.name%%%"
-@if "%.nk.t.b%" == "%.nk.t.k%" @set ".nk.t.st=ACTIVE"
+@if not defined .nk.t.b @set ".nk.t.b=-"
+@for %%K in ("%.nk.t.b:|=" "%") do @if "%%~K" == "%.nk.t.k%" @set ".nk.t.st=FALLBACK"
+@for /f "tokens=1 delims=|" %%A in ("%.nk.t.b%") do @if "%%A" == "%.nk.t.k%" @set ".nk.t.st=ACTIVE"
 @if not defined .nk.e.%.nk.t.eng% @set ".nk.t.st=NOHOST"
-@echo %.nk.t.id%@%.nk.t.ver%+%.nk.t.eng% %.nk.t.st%
+@echo %.nk.t.id%@%.nk.t.ver%+%.nk.t.eng% %.nk.t.st% %.nk.t.f%
 @set /a ".nk.rc+=1"
 @goto :eof
 
@@ -492,14 +569,16 @@
 :nkcmd-help:  nkcmd pm add <file.nkpkg>          add a package from a local file
 :nkcmd-help:  nkcmd pm up [name...]              update installed packages from the index
 :nkcmd-help:  nkcmd pm self-update               update nkcmd itself; installed packages are kept
-:nkcmd-help:  nkcmd pm ls                        installed builds: <name@version+host> ACTIVE|IDLE|NOHOST
+:nkcmd-help:  nkcmd pm ls                        builds: <name@version+host> ACTIVE|FALLBACK|IDLE|NOHOST <features>
 :nkcmd-help:  nkcmd pm del <name|owner/name>     remove a package and its cache
 :nkcmd-help:  nkcmd pm pack <file> <name> <version> <js|ps|vbs>  >out.nkpkg
 :nkcmd-help:
 :nkcmd-help:from another batch file always use "call nkcmd ...".
 :nkcmd-help:output: one record per line, the key first. errorlevel: see each command; below zero is an nkcmd error:
-:nkcmd-help:  -1 bad call   -3 not installed   -4 no script host   -5 unsupported   -6 busy   -7 broken package   -8 no network
+:nkcmd-help:  -1 bad call  -3 not installed  -4 no script host  -5 unsupported  -6 busy  -7 broken package  -8 no network  -9 no build does this
+:nkcmd-help:builds: the one with the most features runs first; a command it lacks (-9) goes to the next build.
 :nkcmd-help:environment: NKCMD_INDEX=<url> another index;  NKCMD_GET=curl|js|ps  download methods to try, in order
+:nkcmd-help:             NKCMD_HOST=js|ps|vbs  try the build for this script host first
 :nkcmd-dec.js:var a=WScript.Arguments,p=new ActiveXObject("WScript.Shell").Environment("PROCESS")("NKCMD_PREFIX"),b=[],l;
 :nkcmd-dec.js:var f=new ActiveXObject("Scripting.FileSystemObject").OpenTextFile(a(0),1);
 :nkcmd-dec.js:while(!f.AtEndOfStream){l=f.ReadLine();if(l.substr(0,p.length)==p)b.push(l.substr(p.length));}

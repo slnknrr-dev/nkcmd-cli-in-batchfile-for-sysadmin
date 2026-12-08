@@ -28,7 +28,7 @@
 @call :lines "%T%\o.txt" 0 "no arguments: nothing on stdout"
 @call "%N%" --version >"%T%\o.txt"
 @call :rc 0 "--version: 0"
-@call :first "%T%\o.txt" "nkcmd 0.2.0 abi 1" "--version prints the version"
+@call :first "%T%\o.txt" "nkcmd 0.3.0 abi 1" "--version prints the version"
 @call "%N%" hello >"%T%\o.txt" 2>NUL
 @call :rc -3 "not installed: -3"
 @call "%N%" pm frob >NUL 2>NUL
@@ -53,6 +53,8 @@
 @call :rc 3 "cmd /c nkcmd: the process exit code is the package errorlevel"
 @"%WinDir%\System32\cmd.exe" /D /C ""%N%" nosuch" >NUL 2>NUL
 @call :rc -3 "cmd /c nkcmd: negative codes reach the process"
+@call "%N%" hello special >NUL 2>"%T%\e.txt"
+@call :rc -9 "a command no installed build has: -9"
 @call "%N%" .hello.method x >"%T%\o.txt"
 @call :first "%T%\o.txt" "HELLO-JS .hello.method x" "api form .hello.method reaches the package"
 @for /f "delims=" %%P in ('dir /b /s "%T%\lad\nkcmd.cli\hello@1.0.0+js\*.bat"') do @set "PAY=%%P"
@@ -69,7 +71,16 @@
 @call "%N%" pm add "%T%\h100ps.nkpkg" >NUL
 @call "%N%" pm ls >"%T%\o.txt"
 @call :rc 2 "pm ls: errorlevel = 2 builds"
-@call :first "%T%\o.txt" "hello@1.0.0+js ACTIVE" "same version: js wins over ps"
+@call :first "%T%\o.txt" "hello@1.0.0+js FALLBACK greet" "same version: the build with fewer features falls back"
+@call :has "%T%\o.txt" "hello@1.0.0+ps ACTIVE greet,special" "same version: the build with more features is active"
+@call "%N%" hello x >"%T%\o.txt"
+@call :first "%T%\o.txt" "HELLO-PS hello x" "the more complete build runs"
+@set "NKCMD_HOST=js"
+@call "%N%" hello x >"%T%\o.txt"
+@call :first "%T%\o.txt" "HELLO-JS hello x" "NKCMD_HOST=js puts the js build first"
+@call "%N%" hello special >"%T%\o.txt"
+@call :first "%T%\o.txt" "HELLO-PS hello special" "-9 from the js build: the call goes to the next build"
+@set "NKCMD_HOST="
 @call "%N%" pm add "%T%\h110ps.nkpkg" >NUL
 @call "%N%" hello q >"%T%\o.txt"
 @call :first "%T%\o.txt" "HELLO-PS hello q" "higher version wins over the host order"
@@ -92,7 +103,7 @@
 @set "PATH=%T%;%PATH%"
 @pushd "%TEMP%"
 @call nkcmd --version >"%T%\o.txt"
-@call :first "%T%\o.txt" "nkcmd 0.2.0 abi 1" "called through PATH as nkcmd"
+@call :first "%T%\o.txt" "nkcmd 0.3.0 abi 1" "called through PATH as nkcmd"
 @call nkcmd pm del broken >NUL
 @popd
 @if exist "%T%\nkcmd" (@call :fail "no extension-less file is created") else (@call :ok "no extension-less file is created")

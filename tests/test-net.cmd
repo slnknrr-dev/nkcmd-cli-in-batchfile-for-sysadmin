@@ -37,9 +37,9 @@
 @call :rc 0 "pm up with nothing new"
 @call :first "hello@1.0.0 OK UP CURRENT" "pm up: CURRENT"
 @call "%N%" pm self-update >"%T%\o.txt"
-@call :first "nkcmd@0.2.0 OK SELF-UPDATE CURRENT" "self-update: CURRENT"
+@call :first "nkcmd@0.3.0 OK SELF-UPDATE CURRENT" "self-update: CURRENT"
 
-@rem ---- stage 2: hello 1.1.0 and nkcmd 0.2.1
+@rem ---- stage 2: hello 1.1.0 and nkcmd 0.3.1
 @%PS% -Stage 2
 @call "%N%" pm find hello >"%T%\o.txt"
 @call :first "hello@1.1.0 UPDATE test package demo" "pm find: UPDATE"
@@ -48,19 +48,19 @@
 @call :first "hello@1.1.0+js OK UP" "pm up: line"
 @call "%N%" pm ls >"%T%\o.txt"
 @call :rc 1 "after pm up only the new build is left"
-@call :first "hello@1.1.0+js ACTIVE" "after pm up: active build"
+@call :first "hello@1.1.0+js ACTIVE greet" "after pm up: active build"
 @call "%N%" hello b >"%T%\o.txt"
 @call :first "HELLO-JS hello b" "updated package runs"
 @if exist "%T%\lad\nkcmd.cli\hello@1.0.0+js" (@call :fail "pm up drops the cache of the old version") else (@call :ok "pm up drops the cache of the old version")
 @call "%N%" pm self-update >"%T%\o.txt"
 @call :rc 0 "self-update: 0"
-@call :first "nkcmd@0.2.1 OK SELF-UPDATE" "self-update: line"
+@call :first "nkcmd@0.3.1 OK SELF-UPDATE" "self-update: line"
 @call "%N%" --version >"%T%\o.txt"
-@call :first "nkcmd 0.2.1 abi 1" "self-update: the new version runs"
+@call :first "nkcmd 0.3.1 abi 1" "self-update: the new version runs"
 @call "%N%" hello c >"%T%\o.txt"
 @call :first "HELLO-JS hello c" "self-update keeps the packages"
 @call "%N%" pm self-update >"%T%\o.txt"
-@call :first "nkcmd@0.2.1 OK SELF-UPDATE CURRENT" "self-update twice: CURRENT"
+@call :first "nkcmd@0.3.1 OK SELF-UPDATE CURRENT" "self-update twice: CURRENT"
 
 @rem ---- stage 3: lines the builder would refuse
 @%PS% -Stage 3
@@ -94,7 +94,7 @@
 @rem ---- the full file from the builder
 @call "%T%\full.cmd" pm ls >"%T%\o.txt"
 @call :rc 1 "full file: own packages only"
-@call :first "hello@1.1.0+js ACTIVE" "full file: hello inside"
+@call :first "hello@1.1.0+js ACTIVE greet" "full file: hello inside"
 
 @echo # %CHECKS% checks, %FAILS% failed
 @rmdir /s /q "%T%" 2>NUL

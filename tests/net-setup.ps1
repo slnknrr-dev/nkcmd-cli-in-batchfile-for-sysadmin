@@ -1,6 +1,6 @@
 # Prepares a fake publication for tests\test-net.cmd: package files, a newer core and index.txt, all under file:// URLs.
 #   -Stage 1: hello 1.0.0, someone/hello 2.0.0, a rejected package; core = the tested version
-#   -Stage 2: hello 1.1.0; core = the tested version with 0.2.0 -> 0.2.1
+#   -Stage 2: hello 1.1.0; core = the tested version with 0.3.0 -> 0.3.1
 #   -Stage 3: stage 2 plus hand-written lines the index builder would refuse (bad checksum, wrong id)
 param([string]$T, [string]$N, [int]$Stage)
 $ErrorActionPreference = "Stop"
@@ -15,7 +15,7 @@ if (-not (Test-Path $pub)) {
     [IO.File]::WriteAllText((Join-Path $pub "$($p[2]).nkpkg"), (($out -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
   }
   $core = [IO.File]::ReadAllText($N)
-  $new = $core -replace 'nkcmd 0\.2\.0, ABI', 'nkcmd 0.2.1, ABI' -replace '\.nk\.ver=0\.2\.0', '.nk.ver=0.2.1'
+  $new = $core -replace 'nkcmd 0\.3\.0, ABI', 'nkcmd 0.3.1, ABI' -replace '\.nk\.ver=0\.3\.0', '.nk.ver=0.3.1'
   [IO.File]::WriteAllText((Join-Path $pub "core-new.cmd"), $new, [Text.Encoding]::ASCII)
   Copy-Item $N (Join-Path $pub "core-same.cmd")
 }
