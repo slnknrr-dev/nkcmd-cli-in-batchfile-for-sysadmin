@@ -96,7 +96,7 @@ nkcmd.cmd
 - **Appending is safe while the file runs**: cmd reads a batch file by offset, and the data sits after the last line of code. `pm del` writes a new file and swaps it in after the running batch context has been left.
 - **Names:** `name` for packages of this project, `owner/name` for others. A name cannot be added twice by different owners.
 - **First run of a command** unpacks its build into `%LOCALAPPDATA%\nkcmd.cli\<name>@<version>+<host>\<sha256>.bat` and checks the SHA-256. Later runs use the cache. Decoding uses JScript, then PowerShell, then `certutil`.
-- **Choice of build:** the highest version wins. Within it, the build that declares more features runs first; for equal features, JScript before PowerShell before VBScript (JScript starts fastest; VBScript is being removed from Windows). The other builds of that version form a chain: when a build answers a command with -9 ("not in this build"), nkcmd runs the same call with the next one. `nkcmd pm ls` shows the chain: ACTIVE, then FALLBACK. Only builds written in the file itself are used, never other folders of the cache.
+- **Choice of build: the fastest one that can do it.** The highest version wins. Its builds form a chain by speed: JScript, then PowerShell, then VBScript (JScript starts fastest; VBScript is being removed from Windows). When a build answers a command with -9 ("not in this build"), nkcmd runs the same call with the next one, so a command missing from the fast build still works. `--help` comes from the build that declares the most features, so it lists every command. `nkcmd pm ls` shows the chain (ACTIVE, then FALLBACK) and the features of each build. Only builds written in the file itself are used, never other folders of the cache.
 - **The map** of name to build is cached per size and time of `nkcmd.cmd`, so a normal run does not search the file.
 
 ## Writing a package
@@ -115,7 +115,7 @@ The package:
    ```bat
    @set /a ".name.bad=((NKCMD_VER-1)|(1-NKCMD_VER))>>31"
    ```
-3. declares what it can do in a line of its own: `@rem nkcmd-features: list state eject` (`pm pack` copies it into the index line, nkcmd ranks builds by it);
+3. declares what it can do in a line of its own: `@rem nkcmd-features: list state eject` (`pm pack` copies it into the index line; `pm ls` shows it, and the build with the most features answers `--help`);
 4. answers a command it does not have with exit code -9 and no output, so nkcmd can pass the call to another build;
 5. keeps its variables under `.name.*`: nkcmd clears them after the call;
 6. follows the output rules above and documents its errorlevel in `--help`.
