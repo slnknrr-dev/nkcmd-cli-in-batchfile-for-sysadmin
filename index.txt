@@ -1,0 +1,15 @@
+# nkcmd package index. Fields: name version sha256 url description
+nkcmd 0.3.0 84cc41720b4036962b8e098d482da3d77db833d91e8a6d279694accebbade533 https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile-for-sysadmin/main/nkcmd.cmd
+slnknrr-dev/audio 0.1.0 9b428802db89a91e65ff763220435d2378696d71cffb44d99549c3646fc33a25 https://github.com/slnknrr-dev/audioapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/audio.nkpkg -
+slnknrr-dev/cdrom 0.1.0 17e1727ee05709bc92296ac7148112be4fe818ba884cf842ae22beb75fd9b22d https://github.com/slnknrr-dev/cdromapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/cdrom.nkpkg -
+slnknrr-dev/datetime 0.1.0 5ac4aa5e4e193143da3865d82504e51de3a3d03c7027acc29f313100c37e776c https://github.com/slnknrr-dev/datetimeapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/datetime.nkpkg -
+slnknrr-dev/monitor 0.1.0 8163044a0ef5132468c64db9a51d67c1d26fae3b104472c023234ed9074e8261 https://github.com/slnknrr-dev/monitorapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/monitor.nkpkg -
+slnknrr-dev/powoff 0.1.0 3bcca948710d0447029534fbe4d70696c44b26051a381f1db45e3d19cffff3c4 https://github.com/slnknrr-dev/powoffapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/powoff.nkpkg -
+slnknrr-dev/process 0.1.0 9951faf01b65cfcebc293b908b72c04bb589139a03d6dad86b65f6033e98d656 https://github.com/slnknrr-dev/processapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/process.nkpkg -
+slnknrr-dev/registry 0.1.0 b81034b396afdf7f77abb04ef97ba1789e0d41c1f7b3ddea35da8e624cb49cfa https://github.com/slnknrr-dev/registryapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/registry.nkpkg -
+slnknrr-dev/service 0.1.0 603bbe00976b1bd5078d55efd7aab773d028500fae51286343a3914f427b8743 https://github.com/slnknrr-dev/serviceapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/service.nkpkg -
+slnknrr-dev/shortcut 0.1.0 69b492f60dd9e4983967438851a45dd0ca35ad1c8b9d3f39827449d82a51bc22 https://github.com/slnknrr-dev/shortcutapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/shortcut.nkpkg -
+slnknrr-dev/tts 0.1.0 d1d84d9211c40c9da460dbbfd425b666ac4b8ae7e97c9a45fbe7236b12b61296 https://github.com/slnknrr-dev/ttsapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/tts.nkpkg -
+slnknrr-dev/uac 0.1.0 cf8586f4199b723c09ef91aacec04e0daa8f60cd86729f2ea1101b84b17dfd5d https://github.com/slnknrr-dev/uacapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/uac.nkpkg -
+slnknrr-dev/ui 0.1.0 c9c2d7add89c9736c3ee9bccda1d308f76f0a5e79bdd67e204ea7c8afc505dad https://github.com/slnknrr-dev/uiapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/ui.nkpkg -
+slnknrr-dev/win 0.1.0 7211a1a3294acb3580bffd30ce9de4cb6a630d539e168f68f444a7e6cc7cd4fc https://github.com/slnknrr-dev/winapi-lib-in-batchfile-for-pm_nkcmd/releases/download/v0.1.0/win.nkpkg -
