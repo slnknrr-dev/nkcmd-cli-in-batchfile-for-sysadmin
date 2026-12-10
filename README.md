@@ -82,6 +82,37 @@ if errorlevel 1 echo D: is a CD/DVD drive
 | `NKCMD_GET` | download methods to try, in order: `curl`, `js` (MSXML2.XMLHTTP), `ps` (PowerShell). Default: `curl js ps` |
 | `NKCMD_HOST` | `js`, `ps` or `vbs`: run the build for this script host first (for speed, or to test one build) |
 
+## Compared with nircmd
+
+nircmd is the closest tool: one `.exe` with more than a hundred actions. nkcmd covers its most used ones with the packages of this project, adds commands that read the state of the system, and prints it in a form a script can parse. nircmd starts faster and still has more actions.
+
+| nircmd | nkcmd |
+|---|---|
+| `setsysvolume`, `changesysvolume` | `audio volume <0..100\|+N\|-N>` (`--mic` for the microphone) |
+| `mutesysvolume 1\|0\|2` | `audio mute\|unmute\|toggle` |
+| `setdefaultsounddevice` | `audio default <n\|name text>` |
+| `setappvolume`, `changeappvolume` | `audio app <process\|pid> volume <0..100\|+N\|-N>` |
+| `muteappvolume` | `audio app <process\|pid> mute\|unmute\|toggle` (not on Windows 11 26H1) |
+| `mediaplay`, `beep` | `audio play <file.wav>` (PCM wav only) |
+| `cdrom open\|close` | `cdrom [drive...] eject\|close` |
+| `clipboard set\|clear` | `clipboard set\|clear` |
+| `monitor off\|on`, `setbrightness` | `monitor off\|on`, `monitor brightness <0..100>` |
+| `exitwin poweroff\|reboot\|logoff`, `standby`, `hibernate`, `lockws` | `powoff shutdown\|reboot\|logoff\|sleep\|hibernate\|lock` |
+| `killprocess`, `setprocesspriority`, `waitprocess` | `process <name\|pid> kill\|priority\|wait` |
+| `regsetval`, `regdelval`, `regdelkey` | `registry set\|del` |
+| `savescreenshot`, `savescreenshotfull` | `screenshot <out> [monitor <n>\|region ...]` |
+| `service start\|stop\|restart` | `service <name> start\|stop\|restart` |
+| `shortcut`, `urlshortcut` | `shortcut <out.lnk\|out.url> ...` |
+| `speak text` | `tts <text>` |
+| `elevate` | `uac elevate <command>` |
+| `infobox`, `qbox`, `trayballoon` | `ui msgbox`, `ui toast` |
+| `win activate\|min\|max\|normal\|hide\|show\|close\|settopmost` | `win <hwnd\|pid\|title> activate\|min\|max\|restore\|hide\|show\|close\|top\|untop` |
+| `sendkeypress` | `win sendkeys` (WScript SendKeys syntax) |
+
+Only in nkcmd: the lists and states behind these actions (`audio` devices and apps, `muted`, `cdrom state`, `clipboard` text and copied files, `monitor` layout, `powoff battery`, `process` list, `registry get\|type\|exists\|ls`, `service` states and `wait`, `win` list and `wait`, `uac` and `uac level`, `shortcut read`, `tts voices`), and the packages `datetime` (ISO 8601, epoch, add, diff) and `file` (size, hash, locked, touch, 8.3 names). `ui` also asks for text, files and folders.
+
+Not in nkcmd yet: display resolution (`setdisplay`), the mouse (`movecursor`, `sendmouse`), window size, position and transparency, the recycle bin, ini files, the screen saver.
+
 ## How it works
 
 ```
