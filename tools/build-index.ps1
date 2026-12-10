@@ -21,7 +21,7 @@
 param(
   [string]$Out = "index.txt",
   [string]$Core = "nkcmd.cmd",
-  [string]$CoreUrl = "https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile/main/nkcmd.cmd",
+  [string]$CoreUrl = "https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile-for-sysadmin/main/nkcmd.cmd",
   [string]$Owner = "slnknrr-dev",
   [string]$Topic = "nkcmd-package",
   [string]$Entries = "",

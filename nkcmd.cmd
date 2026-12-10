@@ -1,5 +1,5 @@
 @rem nkcmd: a command set for Windows in one batch file. Packages live inside this file.
-@rem nkcmd 0.3.0, ABI 1. MIT License. https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile
+@rem nkcmd 0.3.0, ABI 1. MIT License. https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile-for-sysadmin
 @rem Code style: no setlocal (except where marked), "@" on every line, ".nk.*" variables swept at :nk.exit.
 @rem Layout: code first and it never falls through; package lines (":nkcmd...") only below the code.
 @set "ERRORLEVEL="
@@ -444,7 +444,7 @@
 :nk.ix.fetch
 @set ".nk.ix=%.nk.cache%\index.txt"
 @set ".nk.g.url=%NKCMD_INDEX%"
-@if not defined .nk.g.url @set ".nk.g.url=https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile/main/index.txt"
+@if not defined .nk.g.url @set ".nk.g.url=https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile-for-sysadmin/main/index.txt"
 @set ".nk.g.out=%.nk.ix%"
 @call :nk.get
 @if defined .nk.g.ok (@goto :eof)

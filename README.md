@@ -13,7 +13,7 @@ Packages are written in batch, JScript, PowerShell or VBScript and use only what
 
 ## Get it
 
-Download [`nkcmd.cmd`](https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile/main/nkcmd.cmd) (no packages, updates itself) or `nkcmd-full.cmd` from the release [full](https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile/releases/tag/full) (every package of this project already inside). Put it anywhere on `PATH`.
+Download [`nkcmd.cmd`](https://raw.githubusercontent.com/slnknrr-dev/nkcmd-cli-in-batchfile-for-sysadmin/main/nkcmd.cmd) (no packages, updates itself) or `nkcmd-full.cmd` from the release [full](https://github.com/slnknrr-dev/nkcmd-cli-in-batchfile-for-sysadmin/releases/tag/full) (every package of this project already inside). Put it anywhere on `PATH`.
 
 ## Use
 
